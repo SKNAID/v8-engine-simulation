@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>V8 Engine Digital Dashboard</title>
+  <style >
+    body {
+      margin: 0;
+      padding: 0;
+      display: flex;
+      height: 100vh;
+      font-family: monospace;
+      background: #000;
+    }
+    #canvas-container {
+      flex: 1;
+      height: 100%;
+
+    }
+    #dashboard {
+      width: 420px;
+      height: 100%;
+      background: #111;
+      color: #0f0;
+      display: flex;
+      flex-direction: column;
+      padding: 15px;
+      box-sizing: border-box;
+      overflow-y: auto;
+      gap: 10px;
+    }
+    .meter, label {
+      margin-top: 10px;
+      font-size: 1rem;
+    }
+    input[type="range"] {
+      width: 100%;
+    }
+    canvas {
+      background: #222;
+      border: 1px solid #444;
+      margin-top: 10px;
+    }
+    .gauges {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    canvas.gauge {
+      width: 190px !important;
+      height: 190px !important;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-gauges/gauge.min.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.175.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.175.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="dashboard">
+    <div class="meter">RPM: <span id="rpmDisplay">2000</span></div>
+    <div class="meter">Speed: <span id="speedDisplay">90</span> km/h</div>
+    <div class="meter">Torque: <span id="torqueDisplay">210</span> Nm</div>
+    <div class="meter">Horsepower: <span id="hpDisplay">58</span> HP</div>
+
+    <label>Accelerator</label>
+    <input type="range" id="accelerator" min="0" max="8000" value="2000">
+<!-- 
+    <label>Brake</label>
+    <input type="range" id="brake" min="0" max="100" value="0"> -->
+
+    <canvas id="rpmChart" width="390" height="150"></canvas>
+
+    <div class="gauges">
+      <canvas class="gauge" id="g1"></canvas>
+      <canvas class="gauge" id="g2"></canvas>
+      <canvas class="gauge" id="g3"></canvas>
+      <canvas class="gauge" id="g4"></canvas>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // Scene setup
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, (window.innerWidth - 420) / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 10, 50);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth - 420, window.innerHeight);
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
+    scene.add(ambientLight);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
+    directionalLight.position.set(0, 10, 10);
+    scene.add(directionalLight);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    let model, mixer, clock = new THREE.Clock();
+    let rpm = 2000;
+
+    const loader = new GLTFLoader();
+    loader.load('./models/V8_FINAL.glb', (gltf) => {
+      model = gltf.scene;
+      scene.add(model);
+
+      if (gltf.animations.length) {
+        mixer = new THREE.AnimationMixer(model);
+        const action = mixer.clipAction(gltf.animations[0]);
+        action.play();
+      }
+
+      animate();
+    }, undefined, err => console.error('GLTF Load Error:', err));
+
+    document.getElementById("accelerator").addEventListener("input", (e) => {
+      rpm = parseInt(e.target.value);
+      updateGauges();
+    });
+
+    const rpmChart = new Chart(document.getElementById('rpmChart'), {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'RPM', data: [], borderColor: '#0f0', backgroundColor: 'rgba(0,255,0,0.2)', tension: 0.2 }] },
+      options: {
+        responsive: false, animation: false,
+        scales: { x: { ticks: { color: "#0f0" }, grid: { color: "#333" } }, y: { ticks: { color: "#0f0" }, grid: { color: "#333" } } },
+        plugins: { legend: { labels: { color: "#0f0" } } }
+      }
+    });
+
+    const g1 = new RadialGauge({ renderTo: 'g1', title: 'RPM', width: 190, height: 190, units: 'RPM', minValue: 0, maxValue: 8000, majorTicks: ["0","2000","4000","6000","8000"], minorTicks: 2, strokeTicks: true, highlights: [{ from: 6000, to: 8000, color: 'rgba(200,50,50,.75)' }], colorPlate: "#222", colorTitle: "#fff", colorUnits: "#0f0", colorNumbers: "#0f0", colorNeedle: "#f00", valueBox: true, animationRule: "linear", animationDuration: 150 }).draw();
+    const g2 = new RadialGauge({ renderTo: 'g2', title: 'Speed', width: 190, height: 190, units: 'km/h', minValue: 0, maxValue: 400, majorTicks: ["0","100","200","300","400"], minorTicks: 2, colorPlate: "#222", colorTitle: "#fff", colorUnits: "#0f0", colorNumbers: "#0f0", colorNeedle: "#0ff", valueBox: true }).draw();
+    const g3 = new RadialGauge({ renderTo: 'g3', title: 'Torque', width: 190, height: 190, units: 'Nm', minValue: 0, maxValue: 400, majorTicks: ["0","100","200","300","400"], minorTicks: 2, colorPlate: "#222", colorTitle: "#fff", colorUnits: "#0f0", colorNumbers: "#0f0", colorNeedle: "#ff0", valueBox: true }).draw();
+    const g4 = new RadialGauge({ renderTo: 'g4', title: 'Horsepower', width: 190, height: 190, units: 'HP', minValue: 0, maxValue: 600, majorTicks: ["0","150","300","450","600"], minorTicks: 2, colorPlate: "#222", colorTitle: "#fff", colorUnits: "#0f0", colorNumbers: "#0f0", colorNeedle: "#f0f", valueBox: true }).draw();
+
+    function getTorqueFromRPM(rpm) {
+      if (rpm < 1000) return 80;
+      if (rpm < 2000) return 150;
+      if (rpm < 3000) return 210;
+      if (rpm < 4000) return 230;
+      if (rpm < 5000) return 220;
+      if (rpm < 6000) return 200;
+      return 180;
+    }
+
+    function updateGauges() {
+      document.getElementById("rpmDisplay").textContent = rpm;
+      const speed = Math.floor(rpm * 0.045); // simplified
+      const torque = getTorqueFromRPM(rpm);
+      const hp = Math.floor((rpm * torque) / 7127); // standard HP formula
+      document.getElementById("speedDisplay").textContent = speed;
+      document.getElementById("torqueDisplay").textContent = torque;
+      document.getElementById("hpDisplay").textContent = hp;
+
+      g1.value = rpm;
+      g2.value = speed;
+      g3.value = torque;
+      g4.value = hp;
+    }
+
+    let frame = 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      let delta = clock.getDelta();
+      if (mixer) mixer.update(delta * (rpm / 1000));
+
+      if (frame++ % 10 === 0) {
+        if (rpmChart.data.labels.length > 30) {
+          rpmChart.data.labels.shift();
+          rpmChart.data.datasets[0].data.shift();
+        }
+        rpmChart.data.labels.push('');
+        rpmChart.data.datasets[0].data.push(rpm);
+        rpmChart.update();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth - 420;
+      const h = window.innerHeight;
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    });
+  </script>
+</body>
+</html>
+

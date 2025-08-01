@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>V8 Engine Simulation</title>
+    <style>
+        body { margin: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; }
+        #rpm-slider-container {
+            position: absolute;
+            bottom: 20px;
+            width: 80%;
+            text-align: center;
+            background: rgba(0, 0, 0, 0.5);
+            color: white;
+            padding: 10px;
+            border-radius: 10px;
+        }
+        input[type="range"] {
+            width: 60%;
+        }
+    </style>
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.175.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.175.0/examples/jsm/"
+      }
+    }
+    </script>
+</head>
+<body>
+    <div id="rpm-slider-container">
+        <label for="rpm-slider">RPM: <span id="rpm-value">2000</span></label>
+        <input type="range" id="rpm-slider" min="0" max="8000" value="2000" step="100">
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // Setup Scene, Camera, Renderer
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 10, 50);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
+        directionalLight.position.set(0, 0, 10);
+        scene.add(directionalLight);
+
+        // Orbit Controls
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.screenSpacePanning = false;
+        controls.minDistance = 5;
+        controls.maxDistance = 100;
+        controls.update();
+
+        // Load the GLTF model
+        const loader = new GLTFLoader();
+        let crankshaft, camshaft, pistons = [];
+        let rpm = 2000; // Default RPM
+
+        loader.load('./models/new_variant.gltf', (gltf) => {
+            const model = gltf.scene;
+
+            // Center the model
+            const box = new THREE.Box3().setFromObject(model);
+            const center = box.getCenter(new THREE.Vector3());
+            model.position.sub(center);
+
+            // Scale it down if needed
+            model.scale.set(0.5, 0.5, 0.5);
+            scene.add(model);
+
+            // Identify parts
+            crankshaft = model.getObjectByName("crankshaft");
+            camshaft = model.getObjectByName("camshaft");
+
+            // Ensure crankshaft is fixed in place
+            if (crankshaft) {
+                crankshaft.position.set(0, 0, 0);
+            }
+
+            for (let i = 1; i <= 8; i++) {
+                let piston = model.getObjectByName(`piston00${i}`);
+                if (piston) pistons.push(piston);
+            }
+
+            animate();
+        }, undefined, (error) => {
+            console.error('Error loading the model:', error);
+        });
+
+        // RPM Slider Control
+        document.getElementById("rpm-slider").addEventListener("input", (event) => {
+            rpm = parseInt(event.target.value);
+            document.getElementById("rpm-value").innerText = rpm;
+        });
+
+        // Animation Loop
+        // Animation Loop
+function animate() {
+    requestAnimationFrame(animate);
+
+    // Convert RPM to radians per frame
+    let crankSpeed = (rpm / 60) * (Math.PI / 30); // Convert RPM to radians per frame
+    let camSpeed = crankSpeed / 2; // Camshaft rotates at half speed
+
+    if (crankshaft) {
+        crankshaft.rotation.z += crankSpeed; // Rotate around Z-axis
+    }
+
+    if (camshaft) {
+        camshaft.rotation.z += camSpeed;
+    }
+
+    // Move Pistons
+    pistons.forEach((piston, index) => {
+        let phase = (index % 2 === 0) ? 0 : Math.PI; // Offset movement
+        piston.position.y = Math.sin(crankshaft.rotation.z + phase) * 2;
+    });
+
+    controls.update();
+    renderer.render(scene, camera);
+}
+
+        // Handle Window Resize
+        window.addEventListener('resize', () => {
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+        });
+
+    </script>
+</body>
+</html>
